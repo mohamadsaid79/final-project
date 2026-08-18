@@ -1,78 +1,54 @@
-
-<<<<<<< Updated upstream
-#!/usr/bin/env sh
-set -eu
-echo "Removing all files from ${WORKSPACE_SOURCE_PATH} ..."
-# Delete any existing contents of the directory if it exists.
-#
-# We don't just "rm -rf ${WORKSPACE_SOURCE_PATH}" because ${WORKSPACE_SOURCE_PATH} might be "/"
-# or the root of a mounted volume.
-if [ -d "${WORKSPACE_SOURCE_PATH}" ] ; then
-  # Delete non-hidden files and directories
-  rm -rf "${WORKSPACE_SOURCE_PATH:?}"/*
-  # Delete files and directories starting with . but excluding ..
-  rm -rf "${WORKSPACE_SOURCE_PATH}"/.[!.]*
-  # Delete files and directories starting with .. plus any other character
-  rm -rf "${WORKSPACE_SOURCE_PATH}"/..?*
-fi
-=======
 apiVersion: tekton.dev/v1beta1
 kind: Task
 metadata:
   name: cleanup
 spec:
+  workspaces:
+    - name: source
   steps:
     - name: cleanup
-      image: ubuntu
+      image: alpine:3
+      env:
+        - name: WORKSPACE_SOURCE_PATH
+          value: $(workspaces.source.path)
       script: |
-        #!/usr/bin/env bash
-        echo "Cleaning up workspace..."
+        #!/usr/bin/env sh
+        set -eu
+        echo "Removing all files from ${WORKSPACE_SOURCE_PATH} ..."
+        if [ -d "${WORKSPACE_SOURCE_PATH}" ] ; then
+          rm -rf "${WORKSPACE_SOURCE_PATH:?}"/*
+          rm -rf "${WORKSPACE_SOURCE_PATH}"/.[!.]*
+          rm -rf "${WORKSPACE_SOURCE_PATH}"/..?*
+        fi
 ---
 apiVersion: tekton.dev/v1beta1
 kind: Task
 metadata:
   name: eslint
 spec:
+  workspaces:
+    - name: source
   steps:
     - name: eslint
-      image: node:20
+      image: node:18
+      workingDir: $(workspaces.source.path)
       script: |
-        #!/usr/bin/env node
-        console.log("Running ESLint...");
+        #!/usr/bin/env bash
+        npm install
+        npm run lint
 ---
 apiVersion: tekton.dev/v1beta1
 kind: Task
 metadata:
   name: jest
 spec:
+  workspaces:
+    - name: source
   steps:
     - name: jest
-      image: node:20
-      script: |
-        #!/usr/bin/env node
-        console.log("Running Jest tests...");
----
-apiVersion: tekton.dev/v1beta1
-kind: Task
-metadata:
-  name: buildah
-spec:
-  steps:
-    - name: buildah
-      image: quay.io/buildah/stable
+      image: node:18
+      workingDir: $(workspaces.source.path)
       script: |
         #!/usr/bin/env bash
-        echo "Building image..."
----
-apiVersion: tekton.dev/v1beta1
-kind: Task
-metadata:
-  name: openshift-client
-spec:
-  steps:
-    - name: oc-deploy
-      image: image-registry.openshift-image-registry.svc:5000/openshift/cli:latest
-      script: |
-        #!/usr/bin/env bash
-        echo "Deploying to OpenShift..."
->>>>>>> Stashed changes
+        npm install
+        npm test
